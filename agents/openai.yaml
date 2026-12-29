@@ -1,0 +1,4 @@
+interface:
+  display_name: "WOTA 艺剪辑"
+  short_description: "剪个人技单、技连和多人企划，按鼓声核手脚、衔接换技、安排技名进退，保留光弧"
+  default_prompt: "用 $wotagei-edit 看这次的打艺实拍和音源，根据动作和编排对音剪辑。保留原版，先做看得清人、光弧和交接的预览。"
