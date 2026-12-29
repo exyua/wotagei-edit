@@ -79,6 +79,8 @@ WOTA_AE = "C:/Program Files/Adobe/Adobe After Effects 2026/Support Files/AfterFX
 
 ## 4. 在 Premiere Pro 里预览
 
+如果 PR 里正开着别的工程，请先看[如何隔离工程并验证 AE 和 PR 的画面](references/desktop-adobe.md)。需要助手点击界面时，客户端还得支持桌面操作，并取得你的授权。
+
 **从视频新建工程。** 先保存自己的工作并手动退出 PR。用 adobe_status 确认 pr 为 false。向助手发送下面的要求，把路径换成自己的。只预览一条成片时，列表里放这一个文件就行。
 
 > 调用 adobe_assemble，host 选 pr，files 依次填 D:/Wota/intro.mp4 和 D:/Wota/main.mp4。记下 expected，等 adobe_status 的 projects 里出现同名且大小非零的 .prproj。打开后核对 Assembly 序列的顺序、画面和声音。不要改我的原工程。
