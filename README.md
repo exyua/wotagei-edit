@@ -6,6 +6,15 @@
 
 [安装与试跑](INSTALL.md) · [剪辑工作流](references/workflow.md) · [本地工具](references/tools.md) · [两步合成](references/fast.md)
 
+## 选哪种安装方式
+
+| 你想做的事 | 从这里开始 |
+| --- | --- |
+| 对音、抽帧、排歌词、导出 MP4 或透明层 | [基础版](INSTALL.md)。准备 Python、FFmpeg 和自己的素材即可 |
+| 让助手在 Premiere Pro 里新建序列、打开预览工程，或在 After Effects 里建合成、启动渲染 | [完整版](ADOBE.md)。先装基础版，再配置仓库随附的 Windows 本地 MCP 服务和要用的 Adobe 软件 |
+
+两个版本共用同一套剪辑工具。完整版用 [adobe-local.cjs](adobe-local.cjs) 连接桌面软件。它会按文件顺序拼接视频。想把唱片和歌词叠在实拍上，请看[分层处理](ADOBE.md#分层处理)。
+
 ## 开剪前要给什么
 
 | 想做什么 | 需要准备 |
