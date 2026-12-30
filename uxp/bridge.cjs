@@ -20,6 +20,39 @@ add('pr_set_motion','Set built-in Motion. Zero-based track and clip index, exact
 add('pr_set_audio','Set audio clip mute or native Level value (NOT dB); optional at in source seconds. Zero-based indices and exact clip name.',{...clip,mute:{type:'boolean'},level:{type:'number',minimum:0,maximum:1},at:time},Object.keys(clip));
 add('pr_open_sequence','Open a named sequence in the active managed preview. Optional seconds for playhead.',{...target,seconds:time},Object.keys(target));
 add('pr_save_project','Save only the active plugin-created preview project.',edit);
+
+add('pr_list_projects','List visible project views and the active path, with management status. Read only.');
+add('pr_delete_clip','Remove exactly one managed timeline item, non-ripple. Use zero-based track/index and exact seconds from pr_inspect. No source removal.',{...clip,kind:{type:'string',pattern:'^(video|audio)$'},start:time,end:time});
+add('pr_save_as','Save active managed project as a new .prproj at an unused local absolute destination. Switches active project.',{...edit,destination:str});
+add('pr_close_project','Close one managed project. Supply activeProject to guard against focus changes. Prompt if dirty. To preserve edits first call pr_save_as and close its returned path.',{...edit,activeProject:str});
+const video={...clip,source:str,start:time,end:time};
+const {requestId:unused,...inspect}=video;
+const advanced=['pr_inspect_effects','pr_add_lumetri','pr_set_opacity','pr_set_lumetri','pr_replace_video'];
+add('pr_inspect_effects','Read video effect chain and native values. Pass exact source path, timeline start/end and zero-based track/index from pr_inspect. at is optional source seconds.',{...inspect,at:time},Object.keys(inspect));
+add('pr_add_lumetri','Append one default Lumetri only if absent. Inspect parameters before grading.',video);
+const setting={...video,component:index,parameter:index,label:str,expected:{type:'number'},value:{type:'number'},at:time};
+for(const name of ['pr_set_opacity','pr_set_lumetri']){
+ add(name,'Set one native numeric control. Copy label, indices and expected raw value from pr_inspect_effects at the same source seconds. No percentage conversion. Omit at only for static values.',
+  {...setting,value:name==='pr_set_opacity'?{type:'number',minimum:0,maximum:100}:{type:'number',minimum:-1000,maximum:1000}},
+  Object.keys(setting).filter(k=>k!=='at'));
+}
+add('pr_replace_video','Overwrite one entire video clip with an imported equal-length video-only file. This resets clip effects. Requires explicit acceptance of effect loss.',{...video,media:str,acceptReset:{type:'boolean'}});
+function checkStreams(file){
+ const {execFileSync}=require('node:child_process');
+ const probe=process.env.WOTA_FFPROBE||'ffprobe.exe';
+ if(probe!=='ffprobe.exe')local(probe,/[/\\]ffprobe\.exe$/i);
+ const data=execFileSync(probe,['-v','error','-protocol_whitelist','file','-format_whitelist','mov,avi,mxf','-show_entries','stream=codec_type','-of','json',file],
+  {encoding:'utf8',timeout:10000,windowsHide:true});
+ const streams=JSON.parse(data).streams;
+ if(streams?.length!==1||streams[0].codec_type!=='video')throw Error('Expected exactly one video stream, no audio or data');
+}
+
+function fresh(f){
+ if(!/^[a-z]:[\\/]/i.test(f)||!/[.]prproj$/i.test(f)||f.slice(3).split(/[\\/]/).some(s=>!s||/[.:*?"<>| ]$|[:*?"<>|]/.test(s)||/^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.]|$)/i.test(s)))throw Error('Expected new local .prproj path');
+ const dir=path.dirname(f);
+ if(!fs.statSync(dir).isDirectory()||fs.realpathSync.native(dir).toLowerCase()!==path.normalize(dir).toLowerCase())throw Error('Invalid or redirected folder');
+ try{fs.lstatSync(f);throw Error('Destination already exists')}catch(e){if(e.code!=='ENOENT')throw e}
+}
 function validate(v,s){
  if(s.type==='object'){
   if(!v||Array.isArray(v)||typeof v!=='object'||s.required.some(k=>!Object.hasOwn(v,k)))throw Error('Missing arguments');
@@ -48,6 +81,8 @@ async function dispatch(name,args={},test){
  validate(args,schema);
  if(name==='pr_set_motion'&&args.scale===undefined&&!args.position)throw Error('Specify scale or position');
  if(name==='pr_set_audio'&&args.level===undefined&&args.mute===undefined)throw Error('Specify mute or level');
+ if(advanced.includes(name)&&args.end<=args.start)throw Error('Invalid video range');
+ if(name==='pr_replace_video'&&args.acceptReset!==true)throw Error('Replacement resets effects');
  const home=path.join(process.env.APPDATA||'','Adobe','UXP');
  const base=test?.base||path.join(home,'PluginsStorage');
  const keyfile=test?.keyfile||path.join(home,'Plugins','External','com.wotagei.preview','pair.js');
@@ -62,9 +97,14 @@ async function dispatch(name,args={},test){
   throw Error(reason);
  }
  const {dir,h}=live[0];
+ if(['pr_list_projects','pr_delete_clip','pr_save_as','pr_close_project'].includes(name)&&![2,3].includes(h.editVersion))throw Error('Reload Premiere to activate Wotagei Preview 1.1');
+ if(advanced.includes(name)&&h.editVersion!==3)throw Error('Requires Wotagei Preview 1.2');
+ if(args.activeProject)local(args.activeProject,/\.prproj$/i);
+ if(name==='pr_delete_clip'&&args.end<=args.start)throw Error('Invalid clip range');
  const media=/\.(mp4|mov|mxf|avi|wav|aif|aiff|mp3|flac|m4a|png|jpe?g|tiff?|psd)$/i;
  for(const f of args.files||[])local(f,media);
  if(args.media)local(args.media,media);
+ if(name==='pr_replace_video')checkStreams(args.media);
  if(args.project)local(args.project,/\.prproj$/i);
  if(args.xml){
   local(args.xml,/\.xml$/i);
@@ -82,11 +122,12 @@ async function dispatch(name,args={},test){
    if(r.done)return r.data;
    throw Error('Previous operation unresolved. Inspect before retrying.');
   }
+  if(name==="pr_save_as")fresh(args.destination);
   fs.writeFileSync(receipt,JSON.stringify({hash,id}),{flag:'wx'});
  }
  if(name==='pr_new_project')args={...args,project:path.join(root,'WOTA-'+id+'.prproj')};
  const request=path.join(dir,'job-'+id+'.json'),response=path.join(dir,'reply-'+id+'.json');
- const deadline=Date.now()+(test?.timeout||20000);
+ const deadline=Date.now()+(test?.timeout||(['pr_close_project','pr_save_as'].includes(name)?90000:20000));
  const job={id,name,args,session:h.session,deadline,key};
  fs.writeFileSync(request+'.tmp',JSON.stringify(job),{flag:'wx'});
  fs.renameSync(request+'.tmp',request);
@@ -96,10 +137,11 @@ async function dispatch(name,args={},test){
   let result;try{result=read(response)}catch{continue}
   fs.unlinkSync(response);
   if(!result.ok)throw Error(result.error);
+  if(name==="pr_save_as")local(args.destination,/\.prproj$/i);
   if(receipt)fs.writeFileSync(receipt,JSON.stringify({hash,done:true,data:result.data}));
   return result.data;
  }
  try{fs.unlinkSync(request)}catch{}
  throw Error('UXP timed out. Inspect project before retrying.');
 }
-module.exports={specs,dispatch};
+module.exports={specs,dispatch,checkStreams};

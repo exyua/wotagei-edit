@@ -8,7 +8,7 @@ const test=async()=>{
  const key='b'.repeat(64);
  let timer,done=false;
  try{
-  assert.equal(specs.length,11);
+  assert.equal(specs.length,20);
   assert.equal((await dispatch('pr_connect',{},opt)).connected,false);
   await assert.rejects(dispatch('pr_new_project',{requestId:'bad'},opt));
   fs.mkdirSync(dir,{recursive:true});
@@ -26,7 +26,9 @@ const test=async()=>{
   const req=n=>n==='uxp'?uxp:n==='./host.js'?host.exports:key;
   vm.runInNewContext(src('panel'),{require:req,document:{getElementById:()=>({})},setTimeout:f=>{if(!done)timer=setTimeout(f,15)}});
   await new Promise(r=>setTimeout(r,50));
-  assert.equal((await dispatch('pr_connect',{},opt)).connected,true);
+  const connected=await dispatch('pr_connect',{},opt);
+  assert.equal(connected.connected,true);
+  assert.equal(connected.editVersion,3);
   await assert.rejects(dispatch('pr_save_project',{requestId:'deny0001',project:file},opt),/插件新建/);
   assert.equal(saves,0);
   const created=await dispatch('pr_new_project',{requestId:'create01'},opt);
@@ -36,6 +38,44 @@ const test=async()=>{
   assert.equal(saves,1);
   await assert.rejects(host.exports.perform({name:'pr_save_project',args:{project:file+'x'}},owned),/目标工程/);
   await assert.rejects(dispatch('pr_new_project',{requestId:'deny0001'},opt),/conflict/);
+  const norm=x=>x.replaceAll('\\','/').toLowerCase();
+  const copy=path.join(home,'copy.prproj');
+  const rows=[0,3,8].map(start=>({getName:()=> 'title',getStartTime:()=>({seconds:start}),getEndTime:()=>({seconds:start+1})}));
+  const snd=rows.slice();
+  const s={name:'cut',getFrameSize:()=>({width:3840,height:2160}),getTimebase:()=>1,getVideoTrackCount:()=>1,getAudioTrackCount:()=>1,getVideoTrack:()=>({getTrackItems:()=>rows}),getAudioTrack:()=>({getTrackItems:()=>snd})};
+  let open=[project],cancel=true;
+  Object.assign(project,{getSequences:()=>[s],lockedAccess:fn=>fn(),executeTransaction:fn=>{fn({addAction:op=>op()});return true},saveAs:f=>{fs.writeFileSync(f,'new',{flag:'wx'});project.path=f;return true},close:o=>{assert(o.prompt&&o.cancel&&!o.quit);if(cancel)return false;open=[];return true}});
+  Object.assign(api,{ProjectUtils:{getProjectViewIds:()=>open.map((_,i)=>i),getProjectFromViewId:i=>open[i]},Constants:{TrackItemType:{CLIP:1},MediaType:{VIDEO:1,AUDIO:2}},CloseProjectOptions:class{setPromptIfDirty(x){this.prompt=x}setShowCancelButton(x){this.cancel=x}setIsAppBeingPreparedToQuit(x){this.quit=x}},TrackItemSelection:{createEmptySelection:fn=>{const sel={addItem:x=>!!(sel.item=x)};fn(sel);sel.item=null;return true}},SequenceEditor:{getEditor:()=>({createRemoveItemsAction:(sel,r,type,shift)=>()=>{assert.equal(r,false);assert.equal(shift,false);const list=type===1?rows:snd;assert(list.includes(sel.item));list.splice(list.indexOf(sel.item),1)}})}});
+  api.Project.getActiveProject=()=>open[0]||null;
+  const hostCall=(name,args)=>host.exports.perform({name,args},owned);
+  const a={project:file,sequence:'cut',clip:'title',track:0,index:1,start:3,end:4,kind:'video'};
+  assert.equal((await hostCall('pr_list_projects',{})).projects.length,1);
+  await assert.rejects(hostCall('pr_delete_clip',{...a,start:2}),/变化/);
+  await assert.rejects(hostCall('pr_delete_clip',{...a,clip:'other'}),/变化/);
+  await assert.rejects(dispatch('pr_delete_clip',{...a,requestId:'invalid1',kind:'all'},opt));
+  assert.equal((await hostCall('pr_delete_clip',a)).remaining,5);
+  assert.equal(rows[1].getStartTime().seconds,8);
+  assert.equal(snd.length,3);
+  await assert.rejects(hostCall('pr_delete_clip',a),/变化/);
+  assert.equal((await hostCall('pr_delete_clip',{...a,kind:'audio'})).remaining,4);
+  await assert.rejects(dispatch('pr_save_as',{project:file,destination:file,requestId:'existing1'},opt),/already exists/);
+  await assert.rejects(dispatch('pr_save_as',{project:file,destination:'..\\x.prproj',requestId:'relative1'},opt),/Expected new/);
+  const fresh=created.project;fs.writeFileSync(fresh,'mock',{flag:'wx'});project.path=fresh;
+  try{
+   const arg={project:fresh,destination:copy,requestId:'saveas01'};
+   const saved=await dispatch('pr_save_as',arg,opt);
+   assert.deepEqual(saved,await dispatch('pr_save_as',arg,opt));
+   assert.equal(norm(saved.project),norm(copy));
+   assert(JSON.parse(fs.readFileSync(path.join(dir,'projects.json'))).includes(norm(copy)));
+   assert.equal(fs.readFileSync(fresh,'utf8'),'mock');
+   const close={project:copy,activeProject:copy,requestId:'close001'};
+   await assert.rejects(dispatch('pr_close_project',{...close,activeProject:file,requestId:'focus001'},opt),/目标工程/);
+   await assert.rejects(dispatch('pr_close_project',close,opt),/取消/);
+   cancel=false;
+   assert.equal((await dispatch('pr_close_project',{...close,requestId:'close002'},opt)).active,null);
+   console.log('PASS list, audio/video delete, stale target, no ripple, save-as IPC, registry, no overwrite, close cancel and focus guard');
+  }finally{fs.unlinkSync(fresh)}
+
   done=true;clearTimeout(timer);
   await assert.rejects(dispatch('pr_connect',{},{...opt,timeout:200}),/timed out/);
   assert(!fs.readdirSync(dir).some(x=>x.startsWith('job-')));

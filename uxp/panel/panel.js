@@ -19,7 +19,7 @@ async function poll(){
   }
   const now=Date.now();
   if(now-last>2500){
-   await write('ready.json',{session,paused,time:now,version:1});
+   await write('ready.json',{session,paused,time:now,version:1,editVersion:3});
    last=now;
   }
   msg(paused?'已暂停':'已就绪 · 本机通信');
@@ -34,7 +34,7 @@ async function poll(){
     let result;
     try{
      const data=await perform(j,owned);
-     if(j.name==='pr_new_project')await write('projects.json',owned);
+     if(j.name==='pr_new_project'||j.name==='pr_save_as')await write('projects.json',owned);
      result={ok:true,data};
     }catch(e){result={ok:false,error:String(e.message||e)}}
     document.getElementById('op').textContent=j.name+(result.ok?' ✓':' · '+result.error);
