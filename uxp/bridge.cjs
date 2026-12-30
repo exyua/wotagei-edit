@@ -39,12 +39,27 @@ for(const name of ['pr_set_opacity','pr_set_lumetri']){
 add('pr_replace_video','Overwrite one entire video clip with an imported equal-length video-only file. This resets clip effects. Requires explicit acceptance of effect loss.',{...video,media:str,acceptReset:{type:'boolean'}});
 function checkStreams(file){
  const {execFileSync}=require('node:child_process');
- const probe=process.env.WOTA_FFPROBE||'ffprobe.exe';
+ const sibling=path.resolve(__dirname,'..','ffprobe.exe');
+ const probe=process.env.WOTA_FFPROBE||(fs.existsSync(sibling)?sibling:'ffprobe.exe');
  if(probe!=='ffprobe.exe')local(probe,/[/\\]ffprobe\.exe$/i);
- const data=execFileSync(probe,['-v','error','-protocol_whitelist','file','-format_whitelist','mov,avi,mxf','-show_entries','stream=codec_type','-of','json',file],
+ const data=execFileSync(probe,['-v','error','-protocol_whitelist','file','-format_whitelist','mov,avi,mxf','-show_entries','stream=codec_type,duration_ts,time_base,start_pts,nb_frames,r_frame_rate,avg_frame_rate','-of','json',file],
   {encoding:'utf8',timeout:10000,windowsHide:true});
- const streams=JSON.parse(data).streams;
+ return streamInfo(JSON.parse(data).streams);
+}
+function streamInfo(streams){
  if(streams?.length!==1||streams[0].codec_type!=='video')throw Error('Expected exactly one video stream, no audio or data');
+ const v=streams[0];
+ function ratio(str){
+  if(!/^\d+\/\d+$/.test(str))return NaN;
+  const [n,d]=str.split('/').map(Number);return d>0?n/d:NaN;
+ }
+ const fps=ratio(v.avg_frame_rate),seconds=Number(v.duration_ts)*ratio(v.time_base);
+ const frames=Number(v.nb_frames);
+ // Do not infer a duration from a container's rounded display time.
+ if(v.start_pts!==0||!Number.isSafeInteger(frames)||frames<1||!(fps>0)||!Number.isFinite(seconds)||
+    fps!==ratio(v.r_frame_rate)||Math.abs(frames/fps-seconds)>1e-7)
+  throw Error('Expected zero-start constant-rate video with consistent frame count and duration');
+ return {fps,frames,seconds};
 }
 
 function fresh(f){
@@ -104,7 +119,7 @@ async function dispatch(name,args={},test){
  const media=/\.(mp4|mov|mxf|avi|wav|aif|aiff|mp3|flac|m4a|png|jpe?g|tiff?|psd)$/i;
  for(const f of args.files||[])local(f,media);
  if(args.media)local(args.media,media);
- if(name==='pr_replace_video')checkStreams(args.media);
+ const probe=name==='pr_replace_video'?checkStreams(args.media):undefined;
  if(args.project)local(args.project,/\.prproj$/i);
  if(args.xml){
   local(args.xml,/\.xml$/i);
@@ -128,7 +143,7 @@ async function dispatch(name,args={},test){
  if(name==='pr_new_project')args={...args,project:path.join(root,'WOTA-'+id+'.prproj')};
  const request=path.join(dir,'job-'+id+'.json'),response=path.join(dir,'reply-'+id+'.json');
  const deadline=Date.now()+(test?.timeout||(['pr_close_project','pr_save_as'].includes(name)?90000:20000));
- const job={id,name,args,session:h.session,deadline,key};
+ const job={id,name,args,probe,session:h.session,deadline,key};
  fs.writeFileSync(request+'.tmp',JSON.stringify(job),{flag:'wx'});
  fs.renameSync(request+'.tmp',request);
  while(Date.now()<deadline){
@@ -144,4 +159,4 @@ async function dispatch(name,args={},test){
  try{fs.unlinkSync(request)}catch{}
  throw Error('UXP timed out. Inspect project before retrying.');
 }
-module.exports={specs,dispatch,checkStreams};
+module.exports={specs,dispatch,checkStreams,streamInfo};

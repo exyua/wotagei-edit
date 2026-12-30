@@ -188,7 +188,7 @@ async function changeEffect(name,p,s,a){
   return {committed:true,at,components:after};
  }catch(e){throw Error('已提交，核对效果后再继续，勿重复写入。'+e.message)}
 }
-async function replaceVideo(p,s,a){
+async function replaceVideo(p,s,a,probe){
  check(a.acceptReset===true,'替换需确认重置效果');
  const before=await describe(s,true),target=await videoTarget(s,a);
  check(before.clips.some(c=>c.track==='V'+(a.track+1)&&c.index===a.index&&!c.offline&&same(c.path,a.source)),'无法核对旧素材');
@@ -196,7 +196,16 @@ async function replaceVideo(p,s,a){
  check(!same(a.source,a.media)&&!await source.obj.isOffline()&&!await source.obj.isSequence(),'替换来源无效');
  const time=await target.getStartTime(),duration=(await target.getDuration()).seconds;
  const srcIn=(await source.obj.getInPoint(type)).seconds,srcOut=(await source.obj.getOutPoint(type)).seconds;
- check(srcIn===0&&Math.abs(srcOut-duration)<1e-7&&Math.abs(duration-(a.end-a.start))<1e-7,'仅允许零入点、等时长替换');
+ // Premiere 26.0.2 returns the unset TickTime sentinel for both unmarked bounds.
+ // Allow only an untrimmed file, never silently discard one explicit source mark.
+ const unmarked=srcIn===-400000&&srcOut===-400000;
+ const explicit=srcIn===0&&Math.abs(srcOut-duration)<1e-7;
+ check((unmarked||explicit)&&Math.abs(duration-(a.end-a.start))<1e-7&&
+  probe&&Math.abs(probe.seconds-duration)<1e-7,'仅允许零入点、等时长替换');
+ const interpretation=await source.obj.getFootageInterpretation();
+ const fps=await interpretation.getFrameRate();
+ check(Number.isFinite(fps)&&fps>0&&Math.abs(probe.frames/fps-duration)<1e-6,
+  '素材解释帧率不匹配 '+fps+' / '+probe.fps);
  check(await target.getSpeed()===1&&!await target.isSpeedReversed()&&!await target.isAdjustmentLayer(),'不替换变速或调整图层');
  const ed=P.SequenceEditor.getEditor(s);
  await guard(p,s,a);
@@ -279,7 +288,7 @@ async function perform(job,owned){
   return describe(s,true);
  }
  const s=await sequence(p,a.sequence);
- if(name==='pr_replace_video')return replaceVideo(p,s,a);
+ if(name==='pr_replace_video')return replaceVideo(p,s,a,job.probe);
  if(['pr_set_opacity','pr_add_lumetri','pr_set_lumetri'].includes(name))return changeEffect(name,p,s,a);
  if(name==='pr_delete_clip')return removeOne(p,s,a);
  if(name==='pr_open_sequence'){
