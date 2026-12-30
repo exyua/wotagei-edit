@@ -83,11 +83,17 @@ WOTA_AE = "C:/Program Files/Adobe/Adobe After Effects 2026/Support Files/AfterFX
 
 安装脚本将插件放入当前用户的 %APPDATA%/Adobe/UXP/Plugins/External/com.wotagei.preview。不要分享本机生成的 pair.js。保存手中工作后正常重启 PR，再重连 MCP。Windows 上的 Premiere 26.0.2 已测试自动加载，用 pr_connect 确认。
 
+### Wotagei Preview 1.2.0
+
+升级时先备份已有桥接代码，只更新桥接目录中的 uxp 源码并运行该目录下的 node uxp/install.cjs。保留原配对文件和项目登记。正常重启 Premiere 并刷新 MCP 工具列表后，检查 pr_connect 返回 editVersion=3。仅等长替换需要 PATH 中有 ffprobe.exe。见[新接口与实机检查](references/live-edit.md)。
+
+离线验证在仓库根目录运行 node uxp/test.cjs、node uxp/edit.test.cjs 和 python scripts/test_stage_layers.py。桥接测试在 Windows 上运行。
+
 ### PR 已运行时优先走 UXP
 
-PR 预览先查 adobe_status。PR 未启动时用 pr_open_project 打开独立预览工程，已有 PR 则直接 pr_connect。连接后优先用 UXP 后台操作，无需 Computer Use。只写本次 pr_new_project 创建的独立工程，按返回的绝对路径校验，用户接管或目标改变就停。默认在 PR 打开序列、回读并保存预览，未经明确要求不导出。
+同一作品复用当前工作工程，先核对路径和序列。新增的查询、删除、另存和关闭接口见[受管工程操作](references/desktop-adobe.md#受管工程操作)。
 
-1. pr_connect 返回 connected 后调用 pr_new_project。每个写入都给独立 requestId（8 至 80 位英文字母、数字、下划线或短横线）。相同请求沿用原 ID。超时先 pr_inspect 查现状，禁止换 ID 盲重试。
+1. pr_connect 成功后优先复用已确认的工作工程，仅首次无工程或用户指定时新建。每个写入都给独立 requestId（8 至 80 位英文字母、数字、下划线或短横线）。相同请求沿用原 ID。超时先 pr_inspect 查现状，禁止换 ID 盲重试。
 2. 分轨预览用 pr_import_xml，xml 填可信的本地 FCP 7 XML 绝对路径。核对 added 返回的序列名。另一路可用 pr_import_media 导入 files，pr_create_sequence 按唯一根目录素材 media 建序列。不要再导入 XML 已带入的同一路径。
 3. pr_insert_clip 会波纹插入。pr_set_motion 和 pr_set_audio 需核对片段名 clip、零起算的 track 和 index。level 是原生数值，不能直接填 dB。关键帧 at 用素材秒数。
 4. pr_open_sequence 指定 sequence 和可选秒数 seconds，再用 pr_inspect 传 project 和 sequence 核对规格、轨道、时长、离线状态及单独音乐轨，最后 pr_save_project。回读不等于试听。打开工程或序列可能改变活动窗口。
@@ -131,4 +137,3 @@ AE 启动后没输出时，检查脚本权限、素材编码、渲染日志和�
 PR 里用 V1、V2、V3 分别放底片、唱片和歌词。AE 里把歌词放最上面，唱片居中，底片在最下面。三层从同一时间起排，只保留一条对齐的歌曲音轨。不要在已经合成的 final.mp4 上再叠一遍字幕。
 
 当前桥接工具按顺序拼接素材，不会自动堆叠透明层，也不提供 PR 与 AE 的 Dynamic Link。工程会引用原文件，交付时要连同关联媒体一起保留。
-
