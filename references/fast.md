@@ -2,6 +2,36 @@
 
 适用于 DeepSeek V4.1 Flash 1214 及其他能读文件和调用工具的模型。先看运行环境实际提供了什么。纯文本模型只读标注与报告。可以看图时查接触表，能播放声音时才写听感。模型没有收到声画就明确剩下的核验。沿用用户指定的处理环境，不自动上传素材。命令在技能目录运行，需 Python 3.10+，另见[依赖](tools.md)。
 
+## 快速合成
+
+适用范围为单机位 16:9 横屏、25 fps 恒定、SDR、无旋转标记、从第一帧起原速连续 4–120 秒。相机第 1 条音轨录到了歌曲，歌曲时长不超过 600 秒，带方形内嵌封面。输出 1920×1080，画面 16:7，含旋转 CD、日文歌词、暖闪和片尾淡出。常规对音、分层、特殊调色或非标准画幅继续用原工具。
+
+### 先看计划图
+
+在独立项目目录运行。替换脚本、素材和字体路径。FFmpeg 可放入 PATH，或用 --ffmpeg 指定。已有本机工具.txt 时也可读其中的 FFmpeg 路径和字体。路径优先采用显式参数，其次是 WOTA_FFMPEG、WOTA_FONT 环境变量。
+
+```powershell
+$w = 'D:/Tools/wotagei-edit/scripts/wota.py'
+python -B -X utf8 $w prepare camera.mp4 song.flac song.lrc --frames 750 --font 'D:/Fonts/jp.ttf' --work work --out result
+```
+
+750 帧为 30 秒。脚本并行对音和解码，生成 work/plan.json、plan.jpg、plan_crops.jpg 和 sync.json。先看两张图，检查封面有没有挡人、起手是否完整、全景能否容纳光弧和脚。亮棒检测偏向暖色，冷色棒、多人、镜头移动或开场已经亮棒都要人工判断。对音出现 review 时按[对音复核](#对音复核)确认，再用 --offset 给出秒数。不要把低置信度候选当成最终剪点。
+
+### 渲染、改动与验收
+
+```powershell
+python -B -X utf8 $w render --plan work/plan.json
+python -B -X utf8 $w verify --plan work/plan.json
+```
+
+render 自带验收。第二条仅在需要单独复查时运行。项目另有可信的验收脚本时，给相应命令加 --audit 和脚本路径，脚本依次接收 FFmpeg、成片、切帧、歌曲入点四个参数，退出码须为零。不要运行来历不明的脚本或计划文件。
+
+查看 result/review.jpg、transition.jpg、overview.jpg 和 verification.txt，再带声复看起手、换向和收势。核对歌词有没有漏句，黑边是否切到手脚。数值检查包含帧数、三段音频相关性、暗帧、淡出和字幕时点，发现问题先排查，不能降低门槛。没有听到原声时明确注明。只有完成目视复核且确需计时，才用 finish --plan work/plan.json --visual-checked。计时前将带时区的 ISO 8601 起始时间写入 start.txt。
+
+- 只改构图可传 --close 或 --wide，顺序为宽、高、左、上，均为偶数且画内 16:7。--cut 指首个全景帧，--intro 指唱片层帧数。每次 render 以原计划加本次参数为准，保留需要的覆盖参数。
+- 图层随歌曲、歌词、字体、入点、唱片与排字参数失效。整片另查构图、切点、调色、闪光和工具版本。大文件按路径、大小和修改时间判定变化。替换同名素材却保留了大小与时间时，请换新工作和输出目录重做 prepare。--force 仅强制重新编码。
+- sync 可单独查入点，layers 可单独做透明层。clean 只处理带本工具标记的未完成编码，未确认的目录和素材一律保留。可选的 [Wota MCP](../mcp/README.md) 调用相同的本地工具。需要操作 PR 或 AE 优先直连 [Adobe MCP](desktop-adobe.md)。
+
 ## 两步合成与复验
 
 仅限从第零帧起、单机位 25 fps CFR、无旋转标记、连续时间戳、常规横屏 SDR、4–120 秒。输入需自行确认，源声第 1 轨用于对齐，歌曲第 1 轨替换现场声，封面取歌曲内嵌正方形图。依赖见下节。范围外继续使用原分层流程。

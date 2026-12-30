@@ -16,7 +16,7 @@ $dest = Join-Path $homeDir 'skills/wotagei-edit'
 if (Test-Path $dest) { throw "已有 $dest，请先备份或选择独立目录试跑" }
 if (!(Test-Path './SKILL.md')) { throw '请先进入含 SKILL.md 的目录' }
 New-Item -ItemType Directory -Path $dest -Force | Out-Null
-Copy-Item -LiteralPath 'SKILL.md','agents','scripts','references','requirements.txt' -Destination $dest -Recurse
+Copy-Item -LiteralPath 'SKILL.md','agents','scripts','references','requirements.txt','mcp','adobe-local.cjs','VERSION','CHANGELOG.md' -Destination $dest -Recurse
 Set-Location $dest
 ```
 
@@ -51,6 +51,12 @@ $song = 'D:/Wota/music.flac'
 ```
 
 查看 `refinement.picture_offset_s` 和各窗口结果。正数表示原片第一帧落在歌曲开始之后。返回 review 或不同窗口互相冲突时，先检查曲版和录音。只分析相机前 30 秒可以加 `--camera-limit 30`。`--limit 30` 会把歌曲也截到前 30 秒，副歌可能根本不在搜索范围里。
+
+## 可选的快速合成
+
+在安装目录运行 `& $py -B -X utf8 scripts/wota.py --help`。看到 prepare、render 和 verify 后，按[快速合成示例](references/fast.md#快速合成)操作。示例中的 python 换成这里的 & $py，并把 $w 指向安装目录里的 scripts/wota.py。基础版无需配置 MCP，也不用下载额外的 audit.py。
+
+需要让客户端通过工具列表调用脚本时，另看 [Wota MCP](mcp/README.md)。要操作桌面软件时，按 [Adobe MCP 教程](ADOBE.md) 配置，两个服务可独立使用。
 
 ## 4. 试做 30 秒宽银幕短片
 

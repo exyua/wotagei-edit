@@ -1,10 +1,14 @@
 ![WOTAGEI EDIT · 青色和橙色光轨交叠在剪辑时间线上](docs/cover.svg)
 
-# WOTA 艺剪辑
+# WOTA 艺剪辑 · v1.2.0
 
 把相机录到的现场声对上原曲，再看亮棒在哪一拍换向。**wotagei-edit** 是一套给剪辑助手用的 Skill，附带可以单独运行的 Python 脚本。你可以只查一段音轨的入点，也可以剪技单、技连，给整曲排镜头、做技名和歌词。
 
 **[基础版安装](INSTALL.md)**　·　**[完整版安装](ADOBE.md)**　·　[剪辑工作流](references/workflow.md)　·　[审片清单](references/review.md)
+
+**[v1.2.0 更新记录](CHANGELOG.md)**　·　[快速合成](references/fast.md#快速合成)　·　[可选 Wota MCP](mcp/README.md)
+
+单机位短片可以先看两张图，确认人物特写和亮棒后的全景，再导出成片。只想把全景往上挪一点？改裁框后再渲染，没变的唱片和歌词层可以接着用。
 
 ## 从哪一版开始？
 
@@ -57,6 +61,7 @@
 
 | 入口 | 用途 |
 | :--- | :--- |
+| [wota.py](scripts/wota.py) | 给固定版式的单人短片做对音、裁框建议、图层复用和成片检查。 |
 | [sync.py](scripts/sync.py) | 分段比对现场录音和歌曲，查看各段匹配结果。 |
 | [fast_offset.py](scripts/fast_offset.py) | 换一种波形匹配方法，复核短镜头的候选入点。 |
 | [album_cut.py](scripts/album_cut.py) | 先抽帧、对音，选好裁框和切点后再合成。可输出成片、透明层和检查图。 |
@@ -76,4 +81,4 @@
 
 AE 渲染出 2 秒、60 帧的视频，PR 在独立工程里导入成片并建立序列。第 1 秒画面从蓝色切到橙色，前后两段的运动标记都能在节目监视器里看到。这次验证覆盖文件导入，未测试 Dynamic Link。
 
-[23 个 Python 脚本](scripts/)　·　[17 篇参考文档](references/)　·　[本地工具说明](references/tools.md)
+[24 个 Python 脚本](scripts/)　·　[17 篇参考文档](references/)　·　[本地工具说明](references/tools.md)
