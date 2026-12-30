@@ -1,0 +1,9 @@
+{
+ "manifestVersion":5,
+ "id":"com.wotagei.preview",
+ "name":"Wotagei Preview",
+ "version":"1.0.0",
+ "host":{"app":"premierepro","minVersion":"25.6.0"},
+ "main":"index.html",
+ "entrypoints":[{"type":"panel","id":"wotageiPreview","label":{"default":"Wotagei Preview"},"minimumSize":{"width":215,"height":135},"preferredDockedSize":{"width":270,"height":195}}]
+}

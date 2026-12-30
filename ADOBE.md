@@ -21,6 +21,8 @@ New-Item -ItemType Directory -Force -Path $bridge | Out-Null
 $server = Join-Path $bridge 'adobe-local.cjs'
 if (Test-Path $server) { throw '已有同名文件，请先备份或换用空目录' }
 Copy-Item -LiteralPath './adobe-local.cjs' -Destination $server
+Copy-Item -LiteralPath './uxp' -Destination $bridge -Recurse
+node (Join-Path $bridge 'uxp/install.cjs')
 (Get-Command node).Source
 node --version
 node --check $server
@@ -78,6 +80,20 @@ WOTA_AE = "C:/Program Files/Adobe/Adobe After Effects 2026/Support Files/AfterFX
 应能看到 adobe_status、adobe_assemble、pr_open_project、pr_preview_status 和 ae_render。若只能看到前三项中的一部分，请检查实际加载的脚本路径及客户端的工具开关。只复制 SKILL.md 不会注册 MCP。
 
 ## 4. 在 Premiere Pro 里预览
+
+安装脚本将插件放入当前用户的 %APPDATA%/Adobe/UXP/Plugins/External/com.wotagei.preview。不要分享本机生成的 pair.js。保存手中工作后正常重启 PR，再重连 MCP。Windows 上的 Premiere 26.0.2 已测试自动加载，用 pr_connect 确认。
+
+### PR 已运行时优先走 UXP
+
+PR 预览先查 adobe_status。PR 未启动时用 pr_open_project 打开独立预览工程，已有 PR 则直接 pr_connect。连接后优先用 UXP 后台操作，无需 Computer Use。只写本次 pr_new_project 创建的独立工程，按返回的绝对路径校验，用户接管或目标改变就停。默认在 PR 打开序列、回读并保存预览，未经明确要求不导出。
+
+1. pr_connect 返回 connected 后调用 pr_new_project。每个写入都给独立 requestId（8 至 80 位英文字母、数字、下划线或短横线）。相同请求沿用原 ID。超时先 pr_inspect 查现状，禁止换 ID 盲重试。
+2. 分轨预览用 pr_import_xml，xml 填可信的本地 FCP 7 XML 绝对路径。核对 added 返回的序列名。另一路可用 pr_import_media 导入 files，pr_create_sequence 按唯一根目录素材 media 建序列。不要再导入 XML 已带入的同一路径。
+3. pr_insert_clip 会波纹插入。pr_set_motion 和 pr_set_audio 需核对片段名 clip、零起算的 track 和 index。level 是原生数值，不能直接填 dB。关键帧 at 用素材秒数。
+4. pr_open_sequence 指定 sequence 和可选秒数 seconds，再用 pr_inspect 传 project 和 sequence 核对规格、轨道、时长、离线状态及单独音乐轨，最后 pr_save_project。回读不等于试听。打开工程或序列可能改变活动窗口。
+5. 工具缺失先重连 adobe_local 或开新会话。插件离线检查安装与 PR 状态。以下传统流程仅供未连接时使用，涉及前台操作先遵守接管保护。
+
+
 
 如果 PR 里正开着别的工程，请先看[如何隔离工程并验证 AE 和 PR 的画面](references/desktop-adobe.md)。需要助手点击界面时，客户端还得支持桌面操作，并取得你的授权。
 

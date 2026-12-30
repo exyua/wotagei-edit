@@ -1,5 +1,9 @@
 # 按需读、批量算、集中看
 
+主序列跟随光棒主机位相机原片的原生分辨率和精确帧率，动效按独立时间基准制作。模板规格不符时只复用分析和分层步骤。
+
+剪辑、修改和左右对照默认在 Premiere Pro（PR）里打开可编辑序列给用户预览。只有用户明确要求导出视频文件时才导出。预览用分析与分层步骤，跳过整片 render 和依赖成片的 finish，在 PR 时间线核验。
+
 适用于 DeepSeek V4.1 Flash 1214 及其他能读文件和调用工具的模型。先看运行环境实际提供了什么。纯文本模型只读标注与报告。可以看图时查接触表，能播放声音时才写听感。模型没有收到声画就明确剩下的核验。沿用用户指定的处理环境，不自动上传素材。命令在技能目录运行，需 Python 3.10+，另见[依赖](tools.md)。
 
 ## 快速合成
@@ -15,7 +19,7 @@ $w = 'D:/Tools/wotagei-edit/scripts/wota.py'
 python -B -X utf8 $w prepare camera.mp4 song.flac song.lrc --frames 750 --font 'D:/Fonts/jp.ttf' --work work --out result
 ```
 
-750 帧为 30 秒。脚本并行对音和解码，生成 work/plan.json、plan.jpg、plan_crops.jpg 和 sync.json。先看两张图，检查封面有没有挡人、起手是否完整、全景能否容纳光弧和脚。亮棒检测偏向暖色，冷色棒、多人、镜头移动或开场已经亮棒都要人工判断。对音出现 review 时按[对音复核](#对音复核)确认，再用 --offset 给出秒数。不要把低置信度候选当成最终剪点。
+750 帧为 30 秒。目录中仅有一套素材时，可把上面三个输入文件名替换为 --media-dir 素材。脚本并行对音和解码，生成 work/plan.json、plan.jpg、plan_crops.jpg 和 sync.json。先看两张图，检查封面有没有挡人、起手是否完整、全景能否容纳光弧和脚。亮棒检测偏向暖色，冷色棒、多人、镜头移动或开场已经亮棒都要人工判断。对音出现 review 时按[对音复核](#对音复核)确认，再用 --offset 给出秒数。不要把低置信度候选当成最终剪点。
 
 ### 渲染、改动与验收
 
@@ -26,7 +30,7 @@ python -B -X utf8 $w verify --plan work/plan.json
 
 render 自带验收。第二条仅在需要单独复查时运行。项目另有可信的验收脚本时，给相应命令加 --audit 和脚本路径，脚本依次接收 FFmpeg、成片、切帧、歌曲入点四个参数，退出码须为零。不要运行来历不明的脚本或计划文件。
 
-查看 result/review.jpg、transition.jpg、overview.jpg 和 verification.txt，再带声复看起手、换向和收势。核对歌词有没有漏句，黑边是否切到手脚。数值检查包含帧数、三段音频相关性、暗帧、淡出和字幕时点，发现问题先排查，不能降低门槛。没有听到原声时明确注明。只有完成目视复核且确需计时，才用 finish --plan work/plan.json --visual-checked。计时前将带时区的 ISO 8601 起始时间写入 start.txt。
+查看 result/review.jpg、transition.jpg、overview.jpg 和 verification.txt，overview 底部附带最多十句成片原尺寸歌词条，逐句时点见报告。看不清的地方再定向补帧。再带声复看起手、换向和收势。核对歌词有没有漏句，黑边是否切到手脚。数值检查包含帧数、三段音频相关性、暗帧、淡出和字幕时点，发现问题先排查，不能降低门槛。没有听到原声时明确注明。只有完成目视复核且确需计时，才用 finish --plan work/plan.json --visual-checked。计时前将带时区的 ISO 8601 起始时间写入 start.txt。
 
 - 只改构图可传 --close 或 --wide，顺序为宽、高、左、上，均为偶数且画内 16:7。--cut 指首个全景帧，--intro 指唱片层帧数。每次 render 以原计划加本次参数为准，保留需要的覆盖参数。
 - 图层随歌曲、歌词、字体、入点、唱片与排字参数失效。整片另查构图、切点、调色、闪光和工具版本。大文件按路径、大小和修改时间判定变化。替换同名素材却保留了大小与时间时，请换新工作和输出目录重做 prepare。--force 仅强制重新编码。

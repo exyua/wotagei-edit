@@ -451,7 +451,22 @@ def lrc_cues(lrc: Path, offset: float, frames: int, fps: float = 25.0, carry: bo
 def cmd_prepare(args) -> int:
     t_start = time.monotonic()
     ffmpeg, font = tool_settings(args.ffmpeg, args.font)
-    video, music, lrc = Path(args.video), Path(args.music), Path(args.lrc)
+    paths = [args.video, args.music, args.lrc]
+    if args.media_dir is not None:
+        if any(paths) or not args.media_dir.is_dir():
+            raise SystemExit("指定一个素材目录，或明确提供视频、歌曲、LRC 三个路径")
+        media = [f for f in args.media_dir.iterdir() if f.is_file() and not f.is_symlink()]
+        paths = []
+        for kind, suffixes in (("视频", ".mp4 .mov .mkv .m4v .mxf .avi .mts .m2ts .webm"),
+                               ("歌曲", ".flac .wav .m4a .mp3 .ogg .aac .opus .aiff .wma"),
+                               ("歌词", ".lrc")):
+            found = [f for f in media if f.suffix.lower() in suffixes.split()]
+            if len(found) != 1:
+                raise SystemExit(f"{kind}候选 {len(found)} 个，请明确传入三个文件路径")
+            paths.append(found[0])
+    if not all(paths):
+        raise SystemExit("需要视频、歌曲、LRC 或 --media-dir")
+    video, music, lrc = map(Path, paths)
     if not lrc.is_file():
         raise SystemExit(f"找不到 LRC：{lrc}")
     meta = validate_format(ffmpeg, video, music, args.frames)
@@ -504,7 +519,8 @@ def cmd_prepare(args) -> int:
     print(f"lyrics={len(cues)} cues; title={title!r}; artist={artist!r}; prepare={prepare_s:.2f}s (decode {decode_s:.2f}s)")
     if plan["warnings"]:
         print("WARN " + ", ".join(plan["warnings"]))
-    print("NEXT inspect plan.jpg + plan_crops.jpg (same step); then wota.py render --plan work/plan.json")
+    print(f"source={meta['width']}x{meta['height']} 25fps frames={args.frames} | {video.name} / {music.name} / {lrc.name}")
+    print(f"NEXT 同批看两张计划图，通过后 render --plan {work/'plan.json'}；指定外部审计时加 --audit 路径。")
     return 0
 
 
@@ -621,7 +637,7 @@ def make_qa_sheets(ffmpeg: str, final: Path, out: Path, plan: dict) -> float:
     t0 = time.monotonic()
     n, cut, intro = int(plan["frames"]), int(plan["cut"]), int(plan["intro"])
     cue_frames = [(a + b) // 2 for a, b, *_ in plan.get("cues", [])]
-    overview = sorted(set([intro // 3, intro * 2 // 3, intro - 1, *cue_frames,
+    overview = sorted(set([0, intro // 3, intro * 2 // 3, intro - 1, *cue_frames,
                            *range(cut, n, max(1, (n - cut) // 8)), n - 20, n - 10, n - 1]))
     overview = [i for i in overview if 0 <= i < n]
     transition = [i for i in range(cut - 6, cut + 10) if 0 <= i < n]
@@ -636,6 +652,16 @@ def make_qa_sheets(ffmpeg: str, final: Path, out: Path, plan: dict) -> float:
     arr = arr.reshape(-1, 270, 480, 3)
     fs = {idx: arr[k] for k, idx in enumerate(wanted)}
     font = _label_font(14)
+    # Read the encoded lower bar at native resolution, once per sampled cue.
+    cue_ids = sorted(set(i for i in cue_frames if 0 <= i < n))
+    if len(cue_ids) > 10:
+        cue_ids = [cue_ids[i] for i in np.linspace(0, len(cue_ids)-1, 10, dtype=int)]
+    if cue_ids:
+        choose = "+".join(f"eq(n\\,{i})" for i in cue_ids)
+        strips = raw_bytes(ffmpeg, ["-i", final, "-an", "-vf", f"select={choose},crop=1920:120:0:960",
+                                  "-fps_mode", "passthrough", "-frames:v", len(cue_ids),
+                                  "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+        bars = Image.frombytes("RGB", (1920,120*len(cue_ids)), strips)
     for name, ids in (("review", review), ("overview", overview), ("transition", transition)):
         rows = (len(ids) + 3) // 4
         sheet = Image.new("RGB", (1920, 270 * rows), (0, 0, 0))
@@ -644,6 +670,11 @@ def make_qa_sheets(ffmpeg: str, final: Path, out: Path, plan: dict) -> float:
             x, y = (j % 4) * 480, (j // 4) * 270
             sheet.paste(Image.fromarray(fs[idx]), (x, y))
             d.text((x + 4, y + 3), str(idx), font=font, fill="white", stroke_width=2, stroke_fill="black")
+        if name == "overview" and cue_ids:
+            extended = Image.new("RGB", (1920, sheet.height + bars.height))
+            extended.paste(sheet)
+            extended.paste(bars, (0, sheet.height))
+            sheet = extended
         sheet.save(out / (name + ".jpg"), quality=92)
     return time.monotonic() - t0
 
@@ -747,13 +778,17 @@ def verify_output(ffmpeg: str, audit: Path | None, out: Path, plan: dict) -> tup
     }
     jdump(out / "verification.json", data)
     cue_text = "\n".join(f"  [{a},{b}) {s}" for a, b, s in supp["cues"])
+    run = json.loads((out / "manifest.json").read_text(encoding="utf8"))
     stream_text = "\n".join(f"  {k}: {v}" for k, v in supp["stream_summary"].items())
     (out / "verification.txt").write_text(
         f"verified={ok}\nframes={supp['frames']} top_bar_mean={supp['top_bar_mean']} tail_luma={supp['fade_luma_last25'][-1] if supp['fade_luma_last25'] else None}\n"
         f"spec: 1920x1080, 25 fps, {plan['frames']} frames, {plan['frames'] / 25:.2f}s, yuv420p, H.264, AAC 48kHz stereo\n"
+        f"render: cached={run.get('cached_render')} layers_reused={run.get('layer_reused')} sha256={run.get('final_sha256')}\n"
+        f"layout: close={plan['close']} wide={plan['wide']} intro={plan['intro']} cut={plan['cut']} flash={plan.get('flash',True)} lyrics_y=960\n"
+        f"internal: corr={supp['corr']} dark={supp['dark']} overview_native_lyric_samples={min(10,len(supp['cues']))}\n"
         f"encode_contract: {supp['encode_contract']}\n"
         f"streams:\n{stream_text}\n"
-        f"audit: exit={audit_res['exit']}; frames={audit_res['data'].get('frames')}; cut={audit_res['data'].get('cut')}; offset={audit_res['data'].get('offset')}; corr={audit_res['data'].get('corr')}; dark={audit_res['data'].get('dark')}; seconds={round(audit_s, 3)}\n"
+        f"audit: exit={audit_res['exit']}; frames={audit_res['data'].get('frames')}; cut={audit_res['data'].get('cut')}; offset={audit_res['data'].get('offset')}; corr={audit_res['data'].get('corr')}; dark={audit_res['data'].get('dark', supp['dark'])}; seconds={round(audit_s, 3)}\n"
         f"audio: peak_final={supp['audio_peak_stereo']}; peak_source={supp['source_audio_peak_stereo']}; rms_final={json.dumps(supp['audio_rms_blocks'], ensure_ascii=False)}; rms_source={json.dumps(supp['audio_rms_source_blocks'], ensure_ascii=False)}; last_fade_block_final_over_source={supp['fade_last_ratio_vs_source']}\n"
         f"cues={len(supp['cues'])} cues_match={supp['cues_match']} japanese={supp['cues_valid_japanese']}\n{cue_text}\n"
         f"artifacts={supp['artifacts_present']}\n"
@@ -881,7 +916,7 @@ def cmd_render(args) -> int:
     print(f"offset={plan['offset']} cut={c} intro={intro} close={plan['close']} wide={plan['wide']} cues={len(expected_cues)}")
     if audit_res["data"].get("corr"):
         print(f"audit corr={audit_res['data']['corr']} frames={audit_res['data'].get('frames')} dark={audit_res['data'].get('dark')}")
-    print("NEXT inspect result/review.jpg + result/transition.jpg + overview.jpg and result/verification.txt; no extra scripts; then wota.py finish --visual-checked")
+    print(f"NEXT 同批查看 {out} 下 review.jpg、transition.jpg、overview.jpg（含原尺寸歌词条）、verification.txt。通过且需计时，立即 finish --plan {plan_path} --visual-checked。")
     return 0
 
 
@@ -1060,7 +1095,9 @@ def build_parser():
     sub = p.add_subparsers(dest="cmd", required=True)
 
     pp = sub.add_parser("prepare", help="probe + sync + one-pass frame analysis + plan.jpg")
-    pp.add_argument("video"); pp.add_argument("music"); pp.add_argument("lrc")
+    for key in ("video", "music", "lrc"):
+        pp.add_argument(key, nargs="?")
+    pp.add_argument("--media-dir", type=Path, help="directory containing exactly one video, song and LRC")
     pp.add_argument("--frames", type=int, required=True); pp.add_argument("--work", default="work")
     pp.add_argument("--out", default="result"); pp.add_argument("--ffmpeg"); pp.add_argument("--font")
     pp.add_argument("--title"); pp.add_argument("--artist"); pp.add_argument("--carry", action="store_true")

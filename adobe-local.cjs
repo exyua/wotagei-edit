@@ -12,7 +12,7 @@ function preview(project,open){
  if(typeof project!=='string'||!/^[a-z]:[\\/][^:*?"<>|\x00-\x1f]+\.prproj$/i.test(project))throw Error('Expected an absolute local .prproj path')
  const file=path.resolve(project)
  if(!fs.statSync(file).isFile()||!(/^[a-z]:[\\/].+\.prproj$/i.test(fs.realpathSync.native(file))))throw Error('Expected a local Premiere project file')
- const titleScript="[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$p=Get-Process -Name 'Adobe Premiere Pro' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1;if($p){$p.MainWindowTitle}"
+ const titleScript="[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$p=Get-Process -Name 'Adobe Premiere Pro' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1;if($p){$p.MainWindowTitle};exit 0"
  function title(){
   return cp.execFileSync('C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',['-NoProfile','-NonInteractive','-Command',titleScript],{windowsHide:true,encoding:'utf8',timeout:4000}).trim()
  }
@@ -48,8 +48,11 @@ let body='(function(){var files='+JSON.stringify(files.map(f=>f.replaceAll('\\',
 fs.writeFileSync(script,'\ufeff'+body,{flag:'wx'})
 let child=cp.spawn(hosts[h],h==='pr'?['/C','es.processFile',script.replaceAll('/','\\')]:['-noui','-m','-r',script],{stdio:'ignore',detached:true,windowsHide:true});child.unref();return {launched:child.pid,expected:out}
 }
-require('readline').createInterface({input:process.stdin}).on('line',line=>{
+const ux=require('./uxp/bridge.cjs');tools.push(...ux.specs);function route(name,args){return ux.specs.some(t=>t.name===name)?ux.dispatch(name,args):run(name,args)}
+require('readline').createInterface({input:process.stdin}).on('line',async line=>{
 let q;try{q=JSON.parse(line)}catch{return}if(q.id==null)return
-let result;try{switch(q.method){case 'initialize':result={protocolVersion:q.params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'adobe-local',version:'1.0.0'}};break;case 'tools/list':result={tools};break;case 'tools/call':result={content:[{type:'text',text:JSON.stringify(run(q.params.name,q.params.arguments))}]};break;case 'ping':result={};break;default:return console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,error:{code:-32601,message:'Unknown method'}}))}}catch(e){result={isError:true,content:[{type:'text',text:String(e)}]}}console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}))})
+let result;try{switch(q.method){case 'initialize':result={protocolVersion:q.params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'adobe-local',version:'1.3.0'}};break;case 'tools/list':result={tools};break;case 'tools/call':result={content:[{type:'text',text:JSON.stringify(await route(q.params.name,q.params.arguments))}]};break;case 'ping':result={};break;default:return console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,error:{code:-32601,message:'Unknown method'}}))}}catch(e){result={isError:true,content:[{type:'text',text:String(e)}]}}console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}))})
+
+
 
 

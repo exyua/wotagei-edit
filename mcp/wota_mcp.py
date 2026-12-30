@@ -134,7 +134,7 @@ def _bridge_session(call_name: str, arguments: dict) -> tuple[bool, str]:
             proc.stdin.flush()
 
         send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
-              "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "wota-local", "version": "1.2.0"}}})
+              "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "wota-local", "version": "1.3.0"}}})
         proc.stdout.readline()
         send({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": call_name, "arguments": arguments}})
         line = proc.stdout.readline()
@@ -250,7 +250,7 @@ def main() -> int:
             continue  # notifications (initialized etc.) need no reply
         if method == "initialize":
             result = {"protocolVersion": q.get("params", {}).get("protocolVersion", "2024-11-05"),
-                      "capabilities": {"tools": {}}, "serverInfo": {"name": "wota-local", "version": "1.2.0"}}
+                      "capabilities": {"tools": {}}, "serverInfo": {"name": "wota-local", "version": "1.3.0"}}
         elif method == "tools/list":
             result = {"tools": [{k: t[k] for k in ("name", "description", "inputSchema")} for t in TOOLS]}
         elif method == "tools/call":

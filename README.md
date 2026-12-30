@@ -1,12 +1,16 @@
 ![WOTAGEI EDIT · 青色和橙色光轨交叠在剪辑时间线上](docs/cover.svg)
 
-# WOTA 艺剪辑 · v1.2.0
+# WOTA 艺剪辑 · v1.3.0
+
+主序列跟随光棒主机位相机原片的原生分辨率和精确帧率，动效按独立时间基准制作。
+
+剪辑、修改和左右对照默认在 Premiere Pro（PR）里打开可编辑序列给用户预览。只有用户明确要求导出视频文件时才导出。
 
 把相机录到的现场声对上原曲，再看亮棒在哪一拍换向。**wotagei-edit** 是一套给剪辑助手用的 Skill，附带可以单独运行的 Python 脚本。你可以只查一段音轨的入点，也可以剪技单、技连，给整曲排镜头、做技名和歌词。
 
 **[基础版安装](INSTALL.md)**　·　**[完整版安装](ADOBE.md)**　·　[剪辑工作流](references/workflow.md)　·　[审片清单](references/review.md)
 
-**[v1.2.0 更新记录](CHANGELOG.md)**　·　[快速合成](references/fast.md#快速合成)　·　[可选 Wota MCP](mcp/README.md)
+**[v1.3.0 更新记录](CHANGELOG.md)**　·　[快速合成](references/fast.md#快速合成)　·　[可选 Wota MCP](mcp/README.md)
 
 单机位短片可以先看两张图，确认人物特写和亮棒后的全景，再导出成片。只想把全景往上挪一点？改裁框后再渲染，没变的唱片和歌词层可以接着用。
 

@@ -12,6 +12,18 @@
 
 ## 2. 真实工具与参数（adobe_local）
 
+### PR 已运行时优先走 UXP
+
+PR 预览先查 adobe_status。PR 未启动时用 pr_open_project 打开独立预览工程，已有 PR 则直接 pr_connect。连接后优先用 UXP 后台操作，无需 Computer Use。只写本次 pr_new_project 创建的独立工程，按返回的绝对路径校验，用户接管或目标改变就停。默认在 PR 打开序列、回读并保存预览，未经明确要求不导出。
+
+1. pr_connect 返回 connected 后调用 pr_new_project。每个写入都给独立 requestId（8 至 80 位英文字母、数字、下划线或短横线）。相同请求沿用原 ID。超时先 pr_inspect 查现状，禁止换 ID 盲重试。
+2. 分轨预览用 pr_import_xml，xml 填可信的本地 FCP 7 XML 绝对路径。核对 added 返回的序列名。另一路可用 pr_import_media 导入 files，pr_create_sequence 按唯一根目录素材 media 建序列。不要再导入 XML 已带入的同一路径。
+3. pr_insert_clip 会波纹插入。pr_set_motion 和 pr_set_audio 需核对片段名 clip、零起算的 track 和 index。level 是原生数值，不能直接填 dB。关键帧 at 用素材秒数。
+4. pr_open_sequence 指定 sequence 和可选秒数 seconds，再用 pr_inspect 传 project 和 sequence 核对规格、轨道、时长、离线状态及单独音乐轨，最后 pr_save_project。回读不等于试听。打开工程或序列可能改变活动窗口。
+5. 工具缺失先重连 adobe_local 或开新会话。插件离线检查安装与 PR 状态。以下传统流程仅供未连接时使用，涉及前台操作先遵守接管保护。
+
+
+
 以下为当前 `adobe_local` 暴露的工具契约；调用前仍以本次会话实际工具清单为准。
 
 | 工具（DSH 名称） | 参数（JSON） | 真实行为与边界 |
