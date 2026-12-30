@@ -7,7 +7,7 @@ permissions:
   contents: write
 jobs:
   publish:
-    if: github.repository == 'exyua/wotagei-edit' && github.event.before == 'a08eb63bbb23041d09a6e03008c8a2e17f497ed3'
+    if: github.repository == 'exyua/wotagei-edit' && github.event.before == '5e3619d069b730ed811181d41f30a2d6a2c1dc49'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -24,6 +24,8 @@ jobs:
           with zipfile.ZipFile('source.zip') as z:
               data={n.split('/',1)[1]:z.read(n) for n in z.namelist() if not n.endswith('/')}
           record=data.pop('TESTING-v1.3.0.md')
+          for name in ['INSTALL.md','mcp/README.md','mcp/cordis.patch.example.yml']:
+              data[name]=data[name].replace(b'\r\n',b'\n').replace(b'\n',b'\r\n')
           digest=hashlib.sha256(b''.join(k.encode()+b'\0'+hashlib.sha256(data[k]).digest() for k in sorted(data))).hexdigest()
           if len(data)!=65 or digest!='9341cc79a6f9dd4925045c763aaa123d051680109aea4454dd87bccdf7af8f70':
               raise SystemExit('Package mismatch')
