@@ -1,6 +1,6 @@
 ![WOTAGEI EDIT · 青色和橙色光轨交叠在剪辑时间线上](docs/cover.svg)
 
-# WOTA 艺剪辑 · v1.4.0
+# WOTA 艺剪辑 · v1.4.1
 
 [1.4 更新记录](CHANGELOG.md) · [原生调色、透明度关键帧与分层开场](references/live-edit.md)
 

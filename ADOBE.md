@@ -85,7 +85,7 @@ WOTA_AE = "C:/Program Files/Adobe/Adobe After Effects 2026/Support Files/AfterFX
 
 ### Wotagei Preview 1.2.0
 
-升级时先备份已有桥接代码，只更新桥接目录中的 uxp 源码并运行该目录下的 node uxp/install.cjs。保留原配对文件和项目登记。正常重启 Premiere 并刷新 MCP 工具列表后，检查 pr_connect 返回 editVersion=3。仅等长替换需要 PATH 中有 ffprobe.exe。见[新接口与实机检查](references/live-edit.md)。
+升级时先备份已有桥接代码，只更新桥接目录中的 uxp 源码并运行该目录下的 node uxp/install.cjs。保留原配对文件和项目登记。正常重启 Premiere 并刷新 MCP 工具列表后，检查 pr_connect 返回 editVersion=3。仅等长替换需要 ffprobe.exe。优先读取 WOTA_FFPROBE 指定的绝对路径，其次查找桥接脚本同目录，最后查找 PATH。请使用可信的可执行文件。见[新接口与实机检查](references/live-edit.md)。
 
 离线验证在仓库根目录运行 node uxp/test.cjs、node uxp/edit.test.cjs 和 python scripts/test_stage_layers.py。桥接测试在 Windows 上运行。
 

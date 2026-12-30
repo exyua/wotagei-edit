@@ -2,7 +2,7 @@
 // No running Premiere, media files or user profile required.
 const assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
-const {dispatch}=require('./bridge.cjs');
+const {dispatch,streamInfo}=require('./bridge.cjs');
 const time=seconds=>({seconds});
 function param(displayName,v){
  const keys=new Map();
@@ -19,7 +19,7 @@ const fx=[component('AE.ADBE Opacity',param('不透明度',1))];
 const chain={getComponentCount:()=>fx.length,getComponentAtIndex:i=>fx[i],createAppendComponentAction:f=>()=>fx.push(f)};
 function item(file,start,duration){
  return {getName:()=>file.split('/').pop(),getStartTime:()=>time(start),getEndTime:()=>time(start+duration),
-  getDuration:()=>time(duration),getInPoint:()=>time(0),getOutPoint:()=>time(duration),
+  getDuration:()=>time(duration),getFootageInterpretation:()=>({getFrameRate:()=>25}),getInPoint:()=>time(0),getOutPoint:()=>time(duration),
   getMediaFilePath:()=>file,isOffline:()=>false,isSequence:()=>false,getSpeed:()=>1,isAdjustmentLayer:()=>false,
   isSpeedReversed:()=>false,getProjectItem(){return this},getComponentChain:()=>chain};
 }
@@ -44,7 +44,8 @@ const api={Project:{getActiveProject:()=>p},Constants:{TrackItemType:{CLIP:1},Me
 const host={exports:{}};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'panel','host.js'),'utf8'),{module:host,require:()=>api});
 const base={project,sequence:'take',clip:'old.mov',source:target.getMediaFilePath(),start:3,end:7,index:0,track:0};
-const call=(name,args={},owned=[project.toLowerCase()])=>host.exports.perform({name,args:{...base,...args}},owned);
+const info={codec_type:'video',nb_frames:'100',start_pts:0,time_base:'1/12800',duration_ts:51200,avg_frame_rate:'25/1',r_frame_rate:'25/1'};
+const call=(name,args={},owned=[project.toLowerCase()])=>host.exports.perform({name,probe:streamInfo([info]),args:{...base,...args}},owned);
 async function run(){
  const o={component:0,parameter:0,label:'不透明度',expected:1,value:.35};
  const r=await call('pr_inspect_effects',{},[]);
@@ -69,6 +70,16 @@ async function run(){
  await assert.rejects(call('pr_replace_video',replace),/等时长/);
  src.getOutPoint=()=>time(4);
  await assert.rejects(call('pr_replace_video',{...replace,acceptReset:false}),/重置/);
+ assert.throws(()=>streamInfo([info,{codec_type:'audio'}]));
+ for(const patch of [{nb_frames:'99'},{start_pts:1},{avg_frame_rate:'24/1'},{time_base:'1/0'}]){
+  assert.throws(()=>streamInfo([{...info,...patch}]));
+ }
+ src.getOutPoint=()=>time(-400000);
+ await assert.rejects(call('pr_replace_video',replace),/等时长/);
+ src.getInPoint=()=>time(-400000);
+ src.getFootageInterpretation=()=>({getFrameRate:()=>24});
+ await assert.rejects(call('pr_replace_video',replace),/帧率/);
+ src.getFootageInterpretation=()=>({getFrameRate:()=>25});
  const changed=await call('pr_replace_video',replace);
  assert.equal(changed.replaced.path,replace.media);assert.equal(changed.ripple,false);
  assert.equal(transactions,4);
